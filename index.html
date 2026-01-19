@@ -43,6 +43,41 @@
       flex-shrink: 0;
     }
 
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .window-controls {
+      display: flex;
+      gap: 6px;
+      -webkit-app-region: no-drag;
+    }
+
+    .window-btn {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      opacity: 0.7;
+    }
+
+    .window-btn:hover {
+      opacity: 1;
+      transform: scale(1.1);
+    }
+
+    .window-btn.minimize {
+      background: #f59e0b;
+    }
+
+    .window-btn.close {
+      background: #ef4444;
+    }
+
     .header h1 {
       font-size: 11px;
       font-weight: 600;
@@ -365,7 +400,13 @@
 <body>
   <div class="widget">
     <div class="header" id="drag-handle">
-      <h1>Deep Space Network</h1>
+      <div class="header-left">
+        <div class="window-controls">
+          <button class="window-btn minimize" id="btn-minimize" title="Minimize to tray"></button>
+          <button class="window-btn close" id="btn-close" title="Close"></button>
+        </div>
+        <h1>Deep Space Network</h1>
+      </div>
       <div class="status-indicator">
         <div class="status-dot" id="status-dot"></div>
         <span id="status-text">Live</span>
@@ -463,6 +504,17 @@
 
     document.addEventListener('mouseup', () => {
       isDragging = false;
+    });
+
+    // Window control buttons
+    document.getElementById('btn-minimize').addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.electronAPI.minimizeToTray();
+    });
+
+    document.getElementById('btn-close').addEventListener('click', (e) => {
+      e.stopPropagation();
+      window.electronAPI.closeApp();
     });
 
     // Fetch and parse DSN data
@@ -694,13 +746,13 @@
       const data = await fetchDSNData();
       renderStations(data);
 
-      // Update every 5 seconds (NASA updates roughly this often)
+      // Update every 30 seconds
       setInterval(async () => {
         const data = await fetchDSNData();
         if (data) {
           renderStations(data);
         }
-      }, 5000);
+      }, 30000);
     }
 
     init();

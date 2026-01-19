@@ -160,3 +160,15 @@ ipcMain.on('window-drag', (event, { deltaX, deltaY }) => {
   const [x, y] = mainWindow.getPosition();
   mainWindow.setPosition(x + deltaX, y + deltaY);
 });
+
+// Handle minimize to tray
+ipcMain.on('minimize-to-tray', () => {
+  if (mainWindow) {
+    mainWindow.hide();
+  }
+});
+
+// Handle close (quit app)
+ipcMain.on('close-app', () => {
+  app.quit();
+});
