@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NASA DSN Widget</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .widget {
+      width: 300px;
+      height: 520px;
+      background: linear-gradient(135deg, rgba(10, 15, 30, 0.95) 0%, rgba(20, 30, 50, 0.95) 100%);
+      border-radius: 12px;
+      border: 1px solid rgba(100, 150, 255, 0.3);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      padding: 12px;
+      color: #fff;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      cursor: move;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(100, 150, 255, 0.2);
+    }
+
+    .header h1 {
+      font-size: 11px;
+      font-weight: 600;
+      color: #7eb8ff;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      color: #888;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4CAF50;
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.error {
+      background: #f44336;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .world-map {
+      position: relative;
+      height: 120px;
+      background: linear-gradient(180deg, rgba(5, 10, 25, 0.95) 0%, rgba(10, 20, 40, 0.95) 100%);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(100, 150, 255, 0.2);
+    }
+
+    .world-map-img {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 100%;
+      height: auto;
+      opacity: 0.25;
+      filter: brightness(0.5) sepia(1) hue-rotate(180deg) saturate(3);
+    }
+
+    .station-marker {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      transition: all 0.3s ease;
+      z-index: 10;
+    }
+
+    /* Accurate positions on equirectangular projection */
+    /* Goldstone: 35.4°N, 116.9°W */
+    .station-marker.goldstone { top: 30%; left: 17.5%; }
+    /* Madrid: 40.4°N, 3.7°W */
+    .station-marker.madrid { top: 28%; left: 49%; }
+    /* Canberra: 35.4°S, 149.0°E */
+    .station-marker.canberra { top: 70%; left: 91%; }
+
+    .station-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #456;
+      margin: 0 auto 3px;
+      position: relative;
+      border: 2px solid rgba(100, 150, 255, 0.5);
+      transition: all 0.3s ease;
+    }
+
+    .station-marker.active .station-dot {
+      background: #4CAF50;
+      border-color: #4CAF50;
+      box-shadow: 0 0 10px #4CAF50, 0 0 20px rgba(76, 175, 80, 0.5);
+    }
+
+    .station-marker.active .station-dot::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1px solid #4CAF50;
+      animation: radar 1.5s infinite;
+    }
+
+    @keyframes radar {
+      0% { width: 10px; height: 10px; opacity: 1; }
+      100% { width: 30px; height: 30px; opacity: 0; }
+    }
+
+    .station-label {
+      font-size: 7px;
+      color: #7eb8ff;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+      white-space: nowrap;
+    }
+
+    .station-marker.active .station-label {
+      color: #4CAF50;
+    }
+
+    .stations-container {
+      flex: 1;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .stations-container::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .stations-container::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 2px;
+    }
+
+    .stations-container::-webkit-scrollbar-thumb {
+      background: rgba(100, 150, 255, 0.3);
+      border-radius: 2px;
+    }
+
+    .station-section {
+      margin-bottom: 8px;
+    }
+
+    .station-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      padding: 4px 8px;
+      background: rgba(100, 150, 255, 0.1);
+      border-radius: 4px;
+    }
+
+    .station-name {
+      font-size: 10px;
+      font-weight: 600;
+      color: #7eb8ff;
+    }
+
+    .station-location {
+      font-size: 8px;
+      color: #666;
+      margin-left: auto;
+    }
+
+    .antenna-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-left: 4px;
+    }
+
+    .antenna-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 4px;
+      border-left: 2px solid #333;
+      transition: all 0.3s ease;
+    }
+
+    .antenna-item.active {
+      background: rgba(76, 175, 80, 0.1);
+      border-left-color: #4CAF50;
+    }
+
+    .antenna-dish {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .antenna-dish svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .antenna-dish .dish-fill {
+      fill: #333;
+      transition: fill 0.3s ease;
+    }
+
+    .antenna-item.active .dish-fill {
+      fill: #4CAF50;
+    }
+
+    .antenna-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .antenna-name {
+      font-size: 9px;
+      font-weight: 600;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .antenna-size {
+      font-size: 7px;
+      color: #666;
+      font-weight: normal;
+    }
+
+    .antenna-target {
+      font-size: 8px;
+      color: #4CAF50;
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .antenna-item:not(.active) .antenna-target {
+      color: #555;
+    }
+
+    .signal-bars {
+      display: flex;
+      gap: 1px;
+      align-items: flex-end;
+      height: 12px;
+    }
+
+    .signal-bar {
+      width: 2px;
+      background: #333;
+      border-radius: 1px;
+      transition: all 0.3s ease;
+    }
+
+    .signal-bar:nth-child(1) { height: 3px; }
+    .signal-bar:nth-child(2) { height: 6px; }
+    .signal-bar:nth-child(3) { height: 9px; }
+    .signal-bar:nth-child(4) { height: 12px; }
+
+    .antenna-item.active .signal-bar.filled {
+      background: #4CAF50;
+    }
+
+    .data-rate {
+      font-size: 7px;
+      color: #666;
+      text-align: right;
+    }
+
+    .antenna-item.active .data-rate {
+      color: #7eb8ff;
+    }
+
+    .footer {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(100, 150, 255, 0.2);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .last-update {
+      font-size: 7px;
+      color: #555;
+    }
+
+    .nasa-logo {
+      font-size: 8px;
+      color: #456;
+      font-weight: bold;
+    }
+
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 150px;
+      color: #666;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 2px solid rgba(100, 150, 255, 0.2);
+      border-top-color: #7eb8ff;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="widget">
+    <div class="header" id="drag-handle">
+      <h1>Deep Space Network</h1>
+      <div class="status-indicator">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="status-text">Live</span>
+      </div>
+    </div>
+
+    <div class="world-map">
+      <!-- World Map Image -->
+      <img class="world-map-img" src="https://upload.wikimedia.org/wikipedia/commons/e/ec/World_map_blank_without_borders.svg" alt="World Map" />
+
+      <!-- DSN Station Markers -->
+      <div class="station-marker goldstone" id="marker-goldstone">
+        <div class="station-dot"></div>
+        <div class="station-label">Goldstone</div>
+      </div>
+      <div class="station-marker madrid" id="marker-madrid">
+        <div class="station-dot"></div>
+        <div class="station-label">Madrid</div>
+      </div>
+      <div class="station-marker canberra" id="marker-canberra">
+        <div class="station-dot"></div>
+        <div class="station-label">Canberra</div>
+      </div>
+    </div>
+
+    <div class="stations-container" id="stations-container">
+      <div class="loading">
+        <div class="spinner"></div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <div class="last-update">Last update: <span id="last-update">--:--:--</span></div>
+      <div class="nasa-logo">NASA JPL</div>
+    </div>
+  </div>
+
+  <script>
+    // DSN Data URL
+    const DSN_URL = 'https://eyes.nasa.gov/dsn/data/dsn.xml';
+
+    // Station configurations
+    const STATIONS = {
+      'gdscc': { name: 'Goldstone', location: 'California, USA', marker: 'marker-goldstone' },
+      'mdscc': { name: 'Madrid', location: 'Spain', marker: 'marker-madrid' },
+      'cdscc': { name: 'Canberra', location: 'Australia', marker: 'marker-canberra' }
+    };
+
+    // Known spacecraft names mapping
+    const SPACECRAFT_NAMES = {
+      'VGR1': 'Voyager 1',
+      'VGR2': 'Voyager 2',
+      'NHPC': 'New Horizons',
+      'JNO': 'Juno',
+      'MAVEN': 'MAVEN',
+      'MRO': 'Mars Reconnaissance Orbiter',
+      'MSL': 'Curiosity Rover',
+      'M20': 'Perseverance Rover',
+      'JWST': 'James Webb Space Telescope',
+      'SOHO': 'SOHO',
+      'ACE': 'ACE',
+      'CHDR': 'Chandra X-ray',
+      'NSYT': 'InSight',
+      'LRO': 'Lunar Reconnaissance Orbiter',
+      'LUCY': 'Lucy',
+      'PSYC': 'Psyche',
+      'DART': 'DART',
+      'EMM': 'Emirates Mars Mission',
+      'OSIRIS-REX': 'OSIRIS-REx',
+      'CAPS': 'Capstone',
+      'DSN': 'DSN Test'
+    };
+
+    // Window dragging
+    let isDragging = false;
+    let dragStartX, dragStartY;
+
+    const dragHandle = document.getElementById('drag-handle');
+
+    dragHandle.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      dragStartX = e.screenX;
+      dragStartY = e.screenY;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (isDragging) {
+        const deltaX = e.screenX - dragStartX;
+        const deltaY = e.screenY - dragStartY;
+        dragStartX = e.screenX;
+        dragStartY = e.screenY;
+        window.electronAPI.dragWindow(deltaX, deltaY);
+      }
+    });
+
+    document.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+
+    // Fetch and parse DSN data
+    async function fetchDSNData() {
+      try {
+        const response = await fetch(DSN_URL);
+        const text = await response.text();
+        const parser = new DOMParser();
+        const xml = parser.parseFromString(text, 'text/xml');
+        return parseDSNData(xml);
+      } catch (error) {
+        console.error('Error fetching DSN data:', error);
+        setErrorState();
+        return null;
+      }
+    }
+
+    function parseDSNData(xml) {
+      const data = {
+        timestamp: xml.querySelector('dsn')?.getAttribute('time') || Date.now(),
+        stations: {}
+      };
+
+      // Parse each station
+      const stationElements = xml.querySelectorAll('station');
+      stationElements.forEach(station => {
+        const stationId = station.getAttribute('name');
+        const friendlyName = station.getAttribute('friendlyName');
+
+        if (!data.stations[stationId]) {
+          data.stations[stationId] = {
+            name: friendlyName || stationId,
+            antennas: []
+          };
+        }
+      });
+
+      // Parse dishes (antennas)
+      const dishElements = xml.querySelectorAll('dish');
+      dishElements.forEach(dish => {
+        const dishName = dish.getAttribute('name');
+        const azimuth = parseFloat(dish.getAttribute('azimuthAngle')) || 0;
+        const elevation = parseFloat(dish.getAttribute('elevationAngle')) || 0;
+        const isActive = dish.getAttribute('isArray') === 'true' ||
+                        dish.getAttribute('isMSPA') === 'true' ||
+                        dish.querySelectorAll('target').length > 0;
+
+        // Get targets (spacecraft being tracked)
+        const targets = [];
+        dish.querySelectorAll('target').forEach(target => {
+          targets.push({
+            name: target.getAttribute('name'),
+            id: target.getAttribute('id'),
+            uplegRange: target.getAttribute('uplegRange'),
+            downlegRange: target.getAttribute('downlegRange')
+          });
+        });
+
+        // Get signal information
+        const signals = [];
+        dish.querySelectorAll('downSignal, upSignal').forEach(signal => {
+          signals.push({
+            type: signal.tagName.toLowerCase(),
+            dataRate: signal.getAttribute('dataRate'),
+            frequency: signal.getAttribute('frequency'),
+            power: signal.getAttribute('power'),
+            spacecraft: signal.getAttribute('spacecraft') || signal.getAttribute('spacecraftId')
+          });
+        });
+
+        // Determine station from dish name prefix
+        let stationId = 'gdscc'; // default
+        if (dishName.startsWith('DSS')) {
+          const dssNum = parseInt(dishName.replace('DSS', ''));
+          if (dssNum >= 10 && dssNum < 30) stationId = 'gdscc';
+          else if (dssNum >= 30 && dssNum < 60) stationId = 'cdscc';
+          else if (dssNum >= 60) stationId = 'mdscc';
+        }
+
+        if (!data.stations[stationId]) {
+          data.stations[stationId] = { name: STATIONS[stationId]?.name || stationId, antennas: [] };
+        }
+
+        // Determine dish size from DSS number
+        const dssNum = parseInt(dishName.replace('DSS', '')) || 0;
+        let dishSize = '34m';
+        if ([14, 43, 63].includes(dssNum)) dishSize = '70m';
+        else if ([25, 26].includes(dssNum)) dishSize = '34m BWG';
+
+        data.stations[stationId].antennas.push({
+          name: dishName,
+          size: dishSize,
+          azimuth,
+          elevation,
+          isActive: targets.length > 0 || signals.length > 0,
+          targets,
+          signals
+        });
+      });
+
+      return data;
+    }
+
+    function formatDataRate(rate) {
+      if (!rate || isNaN(rate)) return '--';
+      const num = parseFloat(rate);
+      if (num >= 1e9) return (num / 1e9).toFixed(1) + ' Gb/s';
+      if (num >= 1e6) return (num / 1e6).toFixed(1) + ' Mb/s';
+      if (num >= 1e3) return (num / 1e3).toFixed(1) + ' kb/s';
+      return num.toFixed(0) + ' b/s';
+    }
+
+    function getSpacecraftDisplayName(id) {
+      if (!id) return 'Unknown';
+      const upper = id.toUpperCase();
+      return SPACECRAFT_NAMES[upper] || id;
+    }
+
+    function getSignalStrength(signals) {
+      if (!signals || signals.length === 0) return 0;
+      // Calculate signal strength based on presence and data rate
+      let strength = signals.length;
+      signals.forEach(s => {
+        if (s.dataRate && parseFloat(s.dataRate) > 1000) strength++;
+        if (s.power && parseFloat(s.power) > -150) strength++;
+      });
+      return Math.min(4, strength);
+    }
+
+    function renderStations(data) {
+      if (!data) return;
+
+      const container = document.getElementById('stations-container');
+      let html = '';
+
+      // Update station markers
+      Object.keys(STATIONS).forEach(stationId => {
+        const marker = document.getElementById(STATIONS[stationId].marker);
+        const stationData = data.stations[stationId];
+        const hasActive = stationData?.antennas.some(a => a.isActive);
+        if (marker) {
+          marker.classList.toggle('active', hasActive);
+        }
+      });
+
+      // Render station sections
+      Object.keys(STATIONS).forEach(stationId => {
+        const stationConfig = STATIONS[stationId];
+        const stationData = data.stations[stationId];
+
+        if (!stationData || !stationData.antennas.length) return;
+
+        html += `
+          <div class="station-section">
+            <div class="station-header">
+              <span class="station-name">${stationConfig.name}</span>
+              <span class="station-location">${stationConfig.location}</span>
+            </div>
+            <div class="antenna-list">
+        `;
+
+        // Sort antennas: active first, then by name
+        const sortedAntennas = [...stationData.antennas].sort((a, b) => {
+          if (a.isActive && !b.isActive) return -1;
+          if (!a.isActive && b.isActive) return 1;
+          return a.name.localeCompare(b.name);
+        });
+
+        sortedAntennas.forEach(antenna => {
+          const targetName = antenna.targets.length > 0
+            ? getSpacecraftDisplayName(antenna.targets[0].name)
+            : 'Idle';
+
+          const signalStrength = getSignalStrength(antenna.signals);
+          const maxDataRate = antenna.signals.reduce((max, s) => {
+            const rate = parseFloat(s.dataRate) || 0;
+            return rate > max ? rate : max;
+          }, 0);
+
+          html += `
+            <div class="antenna-item ${antenna.isActive ? 'active' : ''}">
+              <div class="antenna-dish">
+                <svg viewBox="0 0 24 24">
+                  <path class="dish-fill" d="M12 2C8 2 4.5 5 4 9L12 14L20 9C19.5 5 16 2 12 2Z"/>
+                  <rect class="dish-fill" x="11" y="14" width="2" height="6"/>
+                  <rect class="dish-fill" x="8" y="20" width="8" height="2" rx="1"/>
+                </svg>
+              </div>
+              <div class="antenna-info">
+                <div class="antenna-name">
+                  ${antenna.name}
+                  <span class="antenna-size">${antenna.size}</span>
+                </div>
+                <div class="antenna-target">${targetName}</div>
+              </div>
+              <div class="signal-bars">
+                ${[1, 2, 3, 4].map(i =>
+                  `<div class="signal-bar ${i <= signalStrength ? 'filled' : ''}"></div>`
+                ).join('')}
+              </div>
+              <div class="data-rate">${antenna.isActive ? formatDataRate(maxDataRate) : '--'}</div>
+            </div>
+          `;
+        });
+
+        html += `
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+
+      // Update timestamp
+      document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+
+      // Reset status
+      document.getElementById('status-dot').classList.remove('error');
+      document.getElementById('status-text').textContent = 'Live';
+    }
+
+    function setErrorState() {
+      document.getElementById('status-dot').classList.add('error');
+      document.getElementById('status-text').textContent = 'Offline';
+    }
+
+    // Initial fetch and setup interval
+    async function init() {
+      const data = await fetchDSNData();
+      renderStations(data);
+
+      // Update every 5 seconds (NASA updates roughly this often)
+      setInterval(async () => {
+        const data = await fetchDSNData();
+        if (data) {
+          renderStations(data);
+        }
+      }, 5000);
+    }
+
+    init();
+  </script>
+</body>
+</html>
